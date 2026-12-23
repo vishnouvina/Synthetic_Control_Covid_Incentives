@@ -18,4 +18,11 @@ estimators:
   - ridge_scm
   - sdid
 
+# county-level settings (used with --level county)
+county:
+  donor_pool_size: 25        # K nearest never-treated counties matched on covariates
+  estimators: [scm, sdid]
+  placebo_per_state: 6       # treated counties per state getting full placebo inference
+  max_placebos: 15           # cap on placebo re-estimations per county
+
 out_dir: "report"

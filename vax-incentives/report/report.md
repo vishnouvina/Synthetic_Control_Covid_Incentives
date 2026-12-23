@@ -117,3 +117,54 @@ under correct permutation inference + FDR control.
 - **Ecological/state-level**: says nothing about within-state (county) heterogeneity — the
   original's county arm (Ohio only, placebos unfinished) is the natural v2 target.
 - Covariates reuse the original workbook; fresher ACS/SVI/election mining is a v2 task.
+
+
+---
+
+# County-level re-analysis (v2)
+
+The original report's county arm was left unfinished (Ohio only, placebo tests "in progress")
+because full synthetic control over ~2,000 donor counties was compute-prohibitive. Here we run
+it with matched donor pools and correct inference.
+
+## Setup
+
+- **Panel:** 969 treated + control counties from the CDC county dataset
+  (`8xkx-amqh`), weekly cumulative first-dose coverage (%), 2021-02-15 → 2021-09-15.
+- **Treated:** 969 counties in the 17 incentive states (inherit state `t0`);
+  **donors:** never-treated counties, matched per county to the K=25 nearest on log-population,
+  2020 GOP vote share and CCVI vulnerability.
+- **Estimators:** SCM + SDID. **Inference:** placebo p-values + conformal intervals on a
+  stratified subsample (99 counties), FDR q-values across counties.
+
+## Headline
+
+**No robust county-level effect.** Point estimates are centered near zero — median
++0.72 pp (SCM) / +0.16 pp (SDID), with
+65% / 56% of counties positive —
+but they are **very widely dispersed** (std ≈ {'scm': 5.9, 'sdid': 5.6},
+outliers to ±50 pp), reflecting noisy county trajectories and county-specific shocks. The slight
+positive *mean* (+0.88 / +0.39 pp) is driven by
+outliers. Crucially, **no county in the inference subsample reaches p < 0.05** (share p<0.05 =
+0%; min FDR q = 0.56), so nothing is
+statistically robust.
+
+## Fit quality & heterogeneity
+
+- Median pre-treatment RMSPE ≈ {'scm': 1.01, 'sdid': 0.74} pp
+  (most counties fit well; a minority fit poorly).
+- Median |effect| ≈ {'scm': 1.78, 'sdid': 0.81} pp.
+- Heterogeneity by population / CCVI / GOP-share tertiles shows medians consistently near zero
+  (slightly positive for small and lower-GOP counties) with wide spread — see
+  `report/county_heterogeneity.csv` and `report/figures/county_heterogeneity.png`.
+
+## Interpretation
+
+County-level synthetic control is dominated by county-specific variation; individual county
+estimates are unreliable (large outliers, especially for small counties). Averaged across
+counties the effects center near zero and **no county survives permutation inference**,
+consistent with the state-level null. This completes — and closes out — the original's
+unfinished county arm: done properly, it does not overturn the null.
+
+Full results: `report/county_effects.csv` (all treated counties), `report/county_inference.csv`
+(subsample), `report/county_heterogeneity.csv`.

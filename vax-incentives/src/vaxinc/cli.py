@@ -33,6 +33,7 @@ def load_config(path: str | Path) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default=str(PACKAGE_DIR / "configs" / "default.yaml"))
+    ap.add_argument("--level", choices=["state", "county"], default="state")
     ap.add_argument("--force-fetch", action="store_true")
     args = ap.parse_args()
     cfg = load_config(args.config)
@@ -40,6 +41,11 @@ def main() -> None:
     out_dir = PACKAGE_DIR / cfg.get("out_dir", "report")
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "figures").mkdir(exist_ok=True)
+
+    if args.level == "county":
+        from .county_analysis import run_county
+        run_county(cfg, out_dir, force_fetch=args.force_fetch)
+        return
 
     print("[1/5] building outcome panel from CDC ...")
     panel = D.build_state_panel(

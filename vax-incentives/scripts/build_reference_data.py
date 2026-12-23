@@ -70,17 +70,38 @@ def build_incentives() -> pd.DataFrame:
     return df[["state", "t0", "category", "type"]].sort_values("t0").reset_index(drop=True)
 
 
+def build_county_ccvi() -> pd.DataFrame:
+    """County COVID-19 Community Vulnerability Index (CCVI) -> clean FIPS-keyed table.
+
+    Source: data/CCVI.csv (CDC/ATSDR CCVI, county level; 6 themes + composite).
+    FIPS is normalized to a 5-digit zero-padded string for reliable joins.
+    """
+    df = pd.read_csv(REPO_ROOT / "data" / "CCVI.csv", dtype={"FIPS (5-digit)": str})
+    fips = df["FIPS (5-digit)"].str.strip().str.zfill(5)
+    out = pd.DataFrame({"fips": fips})
+    out["ccvi_comp"] = pd.to_numeric(df["CCVI_Comp"], errors="coerce")
+    for t in range(1, 7):
+        out[f"ccvi_theme{t}"] = pd.to_numeric(df[f"THEME {t}"], errors="coerce")
+    out["county_state"] = df["State Abbreviation"].astype(str).str.strip()
+    return out.drop_duplicates("fips").set_index("fips")
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     cov = build_covariates()
     inc = build_incentives()
+    ccvi = build_county_ccvi()
     cov.to_csv(OUT_DIR / "covariates_states.csv")
     inc.to_csv(OUT_DIR / "incentives_states.csv", index=False)
+    ccvi.to_csv(OUT_DIR / "county_ccvi.csv")
     print(f"wrote {OUT_DIR/'covariates_states.csv'} {cov.shape}")
     print(f"wrote {OUT_DIR/'incentives_states.csv'} {inc.shape}")
+    print(f"wrote {OUT_DIR/'county_ccvi.csv'} {ccvi.shape}")
     print(inc.to_string(index=False))
     print("\ncovariate missing values per column:")
     print(cov.isna().sum().to_string())
+    print("\nccvi missing values per column:")
+    print(ccvi.isna().sum().to_string())
 
 
 if __name__ == "__main__":

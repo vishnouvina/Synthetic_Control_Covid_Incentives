@@ -3,9 +3,10 @@
 A reproducible rebuild of the "COVID-19 vaccination incentives in the US" synthetic-control
 project (originally `code/*.ipynb` + `IncentiveMeasures_Paper.pdf`, also [arXiv:2311.10035](https://arxiv.org/abs/2311.10035)).
 
-**v1 scope: state level.** A small, tested Python package that re-estimates the effect of
+**Scope: state + county level.** A small, tested Python package that re-estimates the effect of
 state vaccine incentives (lotteries, gift cards, …) on first-dose coverage with modern
-estimators and *correct* inference. County level is the planned v2.
+estimators and *correct* inference — at both the state level and the ~3,000-county level
+(the original's unfinished county arm).
 
 The original notebooks are left untouched; this is a self-contained subproject in `vax-incentives/`.
 
@@ -16,8 +17,9 @@ cd vax-incentives
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 
-pytest                 # 12 tests: estimators validated on simulated ground truth
-python -m vaxinc.cli --config configs/default.yaml   # full state-level analysis (~30 s)
+pytest                 # 17 tests: estimators validated on simulated ground truth + county module
+python -m vaxinc.cli --config configs/default.yaml                 # state-level analysis (~30 s)
+python -m vaxinc.cli --level county --config configs/default.yaml  # county-level analysis (~75 s)
 ```
 
 Results are written to `report/` (`effects_summary.csv`, `placebo_summary.csv`, `figures/`).
@@ -28,14 +30,16 @@ The outcome panel is fetched fresh from the CDC and cached in `data/raw/` (gitig
 ```
 configs/default.yaml          all analysis choices (window, outcome, freq, estimators, …)
 src/vaxinc/
-  data.py                     CDC fetch + panel construction + predictor matrix
+  data.py                     state CDC fetch + panel construction + predictor matrix
+  county.py                   county CDC panel + mined covariates + matched donor pools
+  county_analysis.py          county-level orchestration + heterogeneity
   estimators.py               SCM, ridge-SCM, SDID (shared deterministic simplex-QP solver)
   inference.py                placebo/permutation p-values, conformal intervals, FDR q-values
-  cli.py                      end-to-end run
+  cli.py                      end-to-end run (--level state|county)
   plotting.py                 figures
 scripts/build_reference_data.py   rebuilds the small reference CSVs from the original workbooks
-tests/                        simulated-DGP validation + data tests
-data/reference/               committed curated covariate + incentive tables (small)
+tests/                        simulated-DGP validation + data/county tests
+data/reference/               committed curated reference tables (state covariates, incentives, county CCVI)
 report/                       generated results (CSVs committed, figures gitignored)
 ```
 
@@ -50,6 +54,23 @@ report/                       generated results (CSVs committed, figures gitigno
   purpose: SCM matches mainly on the pre-treatment outcome path.
 - **Treatment** — `data/reference/incentives_states.csv`: 17 treated states with
   intervention date `t0`, category and type, from the original `data/incentive_list.xlsx`.
+
+### County level (v2)
+
+- **Outcome & population** — CDC "COVID-19 Vaccinations in the United States, County"
+  (`8xkx-amqh`), fetched fresh: per-county cumulative first-dose coverage, population
+  (`census2019`) and state (`recip_state`). ~3,135 counties x 30 weeks.
+- **Politics** — 2020 county presidential GOP vote share (MIT Election Lab–compiled, via
+  the `tonmcg/US_County_Level_Election_Results_08-24` mirror), fetched fresh.
+- **Vulnerability** — CDC/ATSDR COVID-19 Community Vulnerability Index (CCVI), committed as
+  `data/reference/county_ccvi.csv`. The general CDC/ATSDR SVI could not be fetched key-free
+  (its Socrata dataset requires login; direct CSVs 404), so CCVI is used and documented.
+- **Design** — treated counties inherit their state's `t0`; donors are never-treated counties;
+  each treated county is matched to its K nearest donors on covariates (log population, GOP
+  share, CCVI). Point estimates for all treated counties; placebo inference on a stratified
+  subsample (full placebo for ~1,000 counties x K donors is compute-prohibitive).
+
+All FIPS codes are normalized to 5-digit zero-padded strings for reliable joins.
 
 ## Methods
 
@@ -80,26 +101,33 @@ report/                       generated results (CSVs committed, figures gitigno
 | No uncertainty on effect sizes; conclusions eyeballed | Conformal intervals + permutation p-values + FDR q-values |
 | 6 copy-paste notebooks, no tests, no deps, raw data committed | One package, `pyproject.toml`, 12 tests, raw data gitignored + fetched |
 
-## Headline result (v1, state level)
+## Headline results
 
-Across 17 treated states × 3 estimators, **no state shows a robust effect** of incentives on
-first-dose coverage: point estimates are small (mostly within ±2 pp), 90% conformal intervals
-almost all cross zero, and **no state survives FDR correction** (min q ≈ 0.25). The few
-nominal p < 0.05 (MN, MI) are negative and are the false positives expected across ~51 tests.
-This is consistent with the null side of the mixed published literature. See `report/report.md`.
+**State level (17 states × 3 estimators):** no state shows a robust effect — point estimates
+small (mostly within ±2 pp), 90% conformal intervals almost all cross zero, and **no state
+survives FDR correction** (min q ≈ 0.25). The few nominal p < 0.05 (MN, MI) are negative false
+positives expected across ~51 tests.
 
-## Limitations / next steps (v2)
+**County level (969 treated counties):** point estimates are **centered near zero** (median
++0.16 to +0.72 pp) but **very widely dispersed** (std ≈ 6 pp, outliers to ±50 pp) — county
+vaccination trajectories are noisy and driven by county-specific shocks. Critically, **no
+county in the inference subsample reaches p < 0.05** (min FDR q ≈ 0.56), so nothing is
+statistically robust. The slight positive mean is driven by outliers. Both levels agree: no
+robust evidence of incentive effects. See `report/report.md`.
 
-- **County level**: extend to the ~3,000-county CDC panel with the same estimators; the QP
-  solver is fast enough that full placebo tests become feasible (the original abandoned them
-  for compute reasons).
-- **Treatment measurement**: replace the hand-built incentive list with a documented panel
-  (announcement vs. start dates, per-capita prize value, incentive type) and model dose/type
-  rather than a single binary.
+## Limitations / next steps
+
+- **Treatment measurement** (still open): replace the hand-built incentive list with a
+  documented panel (announcement vs. start dates, per-capita prize value, incentive type) and
+  model dose/type rather than a single binary. No reliable key-free source was found in this
+  session, so the original list is reused.
+- **State covariates** still derive from the original workbook; mine fresher ACS/SVI data
+  (needs a Census API key) when available.
+- **County inference** is run on a subsample (compute); extend to all treated counties with a
+  faster solver or more compute. County estimates are noisy — interpret subgroup averages, not
+  individual counties, and consider a minimum-population filter as a robustness check.
 - **Donor pool**: exclude not-yet-treated / later-treated states more carefully (staggered
   adoption), and add an event-study / Callaway–Sant'Anna DiD as a complementary design.
-- **Covariates**: mine fresher county/state covariates (ACS, SVI/CCVI, election data) instead
-  of reusing the original workbook.
 - **Outcome**: robustness to the daily-flow outcome and to the pre-period start date.
 
 ## References
