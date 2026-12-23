@@ -1,0 +1,21 @@
+# State-level analysis configuration.
+panel:
+  start: "2021-02-15"   # pre-period start (original report used ~2021-02-19 with only 10-40 day fits)
+  end: "2021-09-15"
+  outcome: "cumulative" # "cumulative" (coverage %, default) or "daily_flow" (per 100k/day)
+  freq: "W"             # "W" weekly (default, recommended) or "D" daily
+  smooth_days: 7        # trailing mean (only used for daily_flow at freq D)
+
+analysis:
+  post_horizon_periods: 8   # effect averaged over the first N panel periods post-t0 (8 weeks at freq W)
+  n_outcome_bins: 6         # pre-period outcome summary bins used as SCM predictors
+  alpha: 0.10               # conformal interval level (90%)
+  max_placebos: null        # cap on #placebo re-estimations (null = all donors)
+
+# estimators to run (any subset of: scm, ridge_scm, sdid)
+estimators:
+  - scm
+  - ridge_scm
+  - sdid
+
+out_dir: "report"
